@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>XOX — Tek Dosyalık HTML</title>
+  <style>
+    :root {
+      --bg: #0a0a0a; --text: #e5e5e5; --muted: #9ca3af; --card: #111827;
+      --border: #374151; --accent: #10b981; --hover: #1f2937; --shadow: 0 10px 30px rgba(0,0,0,.25);
+    }
+    .light { --bg: #f9fafb; --text: #0b0f19; --muted: #6b7280; --card: #ffffff; --border: #e5e7eb; --accent: #059669; --hover: #f3f4f6; }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; background:var(--bg); color:var(--text)}
+    .wrap{max-width:1000px;margin:0 auto;padding:24px}
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px}
+    .brand{display:flex;gap:12px;align-items:center}
+    .title{font-weight:900;font-size:28px;letter-spacing:-.02em}
+    .tag{font-size:12px;padding:6px 10px;border:1px solid var(--border);border-radius:999px;color:var(--muted)}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+    .btn, select{padding:10px 14px;border-radius:16px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;transition:.15s}
+    .btn:hover{background:var(--hover)}
+    select{appearance:none}
+    main{display:grid;grid-template-columns:1fr 340px;gap:24px}
+    @media (max-width:900px){ main{grid-template-columns:1fr} }
+
+    .status{font-weight:600;margin-bottom:10px}
+    .board{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:420px}
+    .cell{aspect-ratio:1/1;border-radius:18px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:44px;user-select:none;cursor:pointer;transition:.15s;box-shadow:var(--shadow)}
+    .cell:hover{background:var(--hover)}
+    .cell.win{border-color:var(--accent);background:color-mix(in srgb, var(--accent) 12%, transparent)}
+    .panel{border:1px solid var(--border);border-radius:20px;padding:16px;background:var(--card)}
+    .muted{color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:12px;margin-bottom:6px}
+    .score{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+    .score .box{border:1px solid var(--border);border-radius:14px;padding:10px;text-align:center}
+    .score .k{font-size:12px;color:var(--muted)}
+    .score .v{font-size:26px;font-weight:800}
+    footer{margin-top:28px;text-align:center;color:var(--muted);font-size:12px}
+    .kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;border:1px solid var(--border);border-bottom-width:3px;border-radius:8px;padding:2px 6px}
+    .hidden{display:none}
+  </style>
+</head>
+<body>
+  <div class="wrap" id="app">
+    <header>
+      <div class="brand">
+        <div class="title">XOX</div>
+        <div class="tag">HTML • Tek Dosya</div>
+      </div>
+      <div class="toolbar">
+        <button class="btn" id="themeBtn" title="Temayı değiştir">🌙</button>
+        <select id="modeSel" title="Oyun Modu">
+          <option value="PVP">İki Oyuncu</option>
+          <option value="CPU_EASY">Bilgisayar (Kolay)</option>
+          <option value="CPU_SMART" selected>Bilgisayar (Zeki)</option>
+        </select>
+        <button class="btn" id="undoBtn">Geri Al</button>
+        <button class="btn" id="resetBtn">Sıfırla</button>
+        <button class="btn" id="clearBtn">Skoru Temizle</button>
+      </div>
+    </header>
+
+    <main>
+      <section>
+        <div class="status" id="status">Yükleniyor…</div>
+        <div class="board" id="board"></div>
+      </section>
+
+      <aside class="panel">
+        <div class="muted">Açıklama</div>
+        <ul style="margin:0 0 14px 16px;opacity:.9">
+          <li>Varsayılan tek kişilik modlarda X = İnsan, O = Bilgisayar.</li>
+          <li>Geri Al bir hamle geri alır.</li>
+          <li>Zeki mod Minimax ile oynar ve hata yapmaz.</li>
+        </ul>
+        <div class="muted">Skor</div>
+        <div class="score" id="score">
+          <div class="box"><div class="k">X</div><div class="v" id="sx">0</div></div>
+          <div class="box"><div class="k">O</div><div class="v" id="so">0</div></div>
+          <div class="box"><div class="k">Beraberlik</div><div class="v" id="sd">0</div></div>
+        </div>
+        <div style="margin-top:14px;color:var(--muted);font-size:13px">Kısayollar: <span class="kbd">U</span> Geri Al • <span class="kbd">R</span> Sıfırla • <span class="kbd">A</span> Tema</div>
+      </aside>
+    </main>
+
+    <footer>Made with ❤ — XOX</footer>
+  </div>
+
+  <script>
+  // --- Durum ---
+  const state = {
+    board: Array(9).fill(null), // ["X"|"O"|null]
+    xIsNext: true,
+    mode: 'CPU_SMART', // 'PVP' | 'CPU_EASY' | 'CPU_SMART'
+    scores: { X: 0, O: 0, D: 0 },
+    history: [], // önceki board'lar
+    light: false,
+  };
+
+  // --- Yardımcılar ---
+  const LINES = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+
+  function checkWinner(board){
+    for(const line of LINES){
+      const [a,b,c] = line;
+      if(board[a] && board[a]===board[b] && board[a]===board[c]) return {winner: board[a], line};
+    }
+    return {winner:null, line:null};
+  }
+  function isFull(board){ return board.every(c=>c!==null); }
+  function availableMoves(board){ return board.map((v,i)=>v?null:i).filter(v=>v!==null); }
+
+  function easyAIMove(board, ai, human){
+    // kazan
+    for(const i of availableMoves(board)){
+      const copy = board.slice(); copy[i]=ai; if(checkWinner(copy).winner===ai) return i;
+    }
+    // blokla
+    for(const i of availableMoves(board)){
+      const copy = board.slice(); copy[i]=human; if(checkWinner(copy).winner===human) return i;
+    }
+    const moves = availableMoves(board); if(!moves.length) return null;
+    return moves[Math.floor(Math.random()*moves.length)];
+  }
+
+  function minimax(board, player, ai, human){
+    const {winner} = checkWinner(board);
+    if(winner===ai) return {score:10, move:null};
+    if(winner===human) return {score:-10, move:null};
+    if(isFull(board)) return {score:0, move:null};
+
+    const moves = availableMoves(board);
+    let bestMove = null;
+    if(player===ai){
+      let bestScore = -Infinity;
+      for(const i of moves){
+        const copy = board.slice(); copy[i]=ai;
+        const {score} = minimax(copy, human, ai, human);
+        if(score>bestScore){ bestScore=score; bestMove=i; }
+      }
+      return {score:bestScore, move:bestMove};
+    } else {
+      let bestScore = Infinity;
+      for(const i of moves){
+        const copy = board.slice(); copy[i]=human;
+        const {score} = minimax(copy, ai, ai, human);
+        if(score<bestScore){ bestScore=score; bestMove=i; }
+      }
+      return {score:bestScore, move:bestMove};
+    }
+  }
+
+  // --- UI ---
+  const $board = document.getElementById('board');
+  const $status = document.getElementById('status');
+  const $sx = document.getElementById('sx');
+  const $so = document.getElementById('so');
+  const $sd = document.getElementById('sd');
+  const $modeSel = document.getElementById('modeSel');
+  const $undo = document.getElementById('undoBtn');
+  const $reset = document.getElementById('resetBtn');
+  const $clear = document.getElementById('clearBtn');
+  const $theme = document.getElementById('themeBtn');
+  const $app = document.getElementById('app');
+
+  function render(){
+    // Tema
+    $app.classList.toggle('light', state.light);
+    $theme.textContent = state.light ? '☀️' : '🌙';
+
+    // Durum metni
+    const {winner, line} = checkWinner(state.board);
+    const draw = !winner && isFull(state.board);
+    const currentPlayer = state.xIsNext ? 'X' : 'O';
+    $status.textContent = winner ? `${winner} kazandı!` : (draw ? 'Berabere' : `${currentPlayer} sırası`);
+
+    // Skor
+    $sx.textContent = state.scores.X;
+    $so.textContent = state.scores.O;
+    $sd.textContent = state.scores.D;
+
+    // Tahta
+    $board.innerHTML = '';
+    state.board.forEach((cell, i)=>{
+      const btn = document.createElement('button');
+      btn.className = 'cell' + ((line && line.includes(i)) ? ' win' : '');
+      btn.textContent = cell ? cell : '';
+      btn.addEventListener('click', ()=>onCellClick(i));
+      $board.appendChild(btn);
+    });
+  }
+
+  function pushHistory(){ state.history.push(state.board.slice()); }
+
+  function onCellClick(i){
+    const {winner} = checkWinner(state.board);
+    if(winner || state.board[i]!==null) return;
+    if(state.mode!=='PVP' && !state.xIsNext) return; // Sıra botta
+
+    pushHistory();
+    state.board[i] = state.xIsNext ? 'X' : 'O';
+    state.xIsNext = !state.xIsNext;
+    afterHumanMove();
+  }
+
+  function afterHumanMove(){
+    const {winner} = checkWinner(state.board);
+    if(winner){ scoreWinner(winner); render(); return; }
+    if(isFull(state.board)){ state.scores.D++; render(); return; }
+
+    // CPU sırası mı?
+    if(state.mode==='PVP' || state.xIsNext) { render(); return; }
+
+    setTimeout(()=>{
+      const ai='O', human='X';
+      let move = null;
+      if(state.mode==='CPU_EASY') move = easyAIMove(state.board, ai, human);
+      else move = minimax(state.board, ai, ai, human).move;
+      if(move!==null && state.board[move]===null){
+        pushHistory();
+        state.board[move]=ai;
+        state.xIsNext=true;
+      }
+      const {winner} = checkWinner(state.board);
+      if(winner) scoreWinner(winner);
+      else if(isFull(state.board)) state.scores.D++;
+      render();
+    }, 350);
+  }
+
+  function scoreWinner(w){ state.scores[w]++; }
+
+  function undo(){
+    if(!state.history.length) return;
+    state.board = state.history.pop();
+    state.xIsNext = !state.xIsNext; // bir hamle geri
+    render();
+  }
+
+  function resetBoard(){
+    state.board = Array(9).fill(null);
+    state.history = [];
+    state.xIsNext = true;
+    render();
+  }
+
+  function clearScores(){ state.scores = {X:0,O:0,D:0}; render(); }
+
+  // Etkinlikler
+  $modeSel.addEventListener('change', e=>{ state.mode = e.target.value; resetBoard(); });
+  $undo.addEventListener('click', undo);
+  $reset.addEventListener('click', resetBoard);
+  $clear.addEventListener('click', clearScores);
+  $theme.addEventListener('click', ()=>{ state.light=!state.light; render(); });
+  window.addEventListener('keydown', e=>{
+    const k=e.key.toLowerCase(); if(k==='u') undo(); if(k==='r') resetBoard(); if(k==='a'){state.light=!state.light; render();}
+  });
+
+  // İlk render
+  render();
+  </script>
+</body>
+</html>
